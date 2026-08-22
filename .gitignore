@@ -3,7 +3,11 @@
 
 # Environment variables / secrets
 .env
-.env.*
+.env.local
+.env.*.local
+
+# Allow .env.example
+!.env.example
 
 # Python cache
 __pycache__/

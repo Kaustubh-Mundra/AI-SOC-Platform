@@ -1,7 +1,8 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from backend.services.detection import analyze_event
+from backend.auth.dependencies import require_analyst, require_viewer
 from backend.database import get_db
 from backend.models import Event
 from backend.schemas import EventCreate, EventResponse
@@ -13,10 +14,36 @@ router = APIRouter(
 )
 
 
+@router.get("/", dependencies=[Depends(require_viewer)])
+def get_events(db: Session = Depends(get_db)):
+    return db.query(Event).all()
+
+
+@router.get("/{event_id}", dependencies=[Depends(require_viewer)])
+def get_event(
+    event_id: int,
+    db: Session = Depends(get_db)
+):
+    event = (
+        db.query(Event)
+        .filter(Event.id == event_id)
+        .first()
+    )
+
+    if not event:
+        raise HTTPException(
+            status_code=404,
+            detail="Event not found"
+        )
+
+    return event
+
+
 @router.post(
     "/",
     response_model=EventResponse,
-    status_code=status.HTTP_201_CREATED
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_analyst)]
 )
 def create_event(
     event: EventCreate,

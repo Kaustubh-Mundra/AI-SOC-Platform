@@ -1,8 +1,8 @@
 from datetime import datetime, timedelta, timezone
 import os
 
+import bcrypt
 from jose import JWTError, jwt
-from passlib.context import CryptContext
 
 
 # ---------------------------------------------------------------------------
@@ -24,17 +24,13 @@ ACCESS_TOKEN_EXPIRE_MINUTES = 60
 # Password hashing
 # ---------------------------------------------------------------------------
 
-pwd_context = CryptContext(
-    schemes=["bcrypt"],
-    deprecated="auto",
-)
-
-
 def hash_password(password: str) -> str:
     """
     Hash a plain-text password using bcrypt.
     """
-    return pwd_context.hash(password)
+    salt = bcrypt.gensalt()
+    hashed = bcrypt.hashpw(password.encode('utf-8'), salt)
+    return hashed.decode('utf-8')
 
 
 def verify_password(
@@ -44,9 +40,9 @@ def verify_password(
     """
     Verify a plain-text password against its stored bcrypt hash.
     """
-    return pwd_context.verify(
-        plain_password,
-        hashed_password,
+    return bcrypt.checkpw(
+        plain_password.encode('utf-8'),
+        hashed_password.encode('utf-8'),
     )
 
 

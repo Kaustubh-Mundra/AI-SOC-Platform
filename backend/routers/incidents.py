@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from backend.auth.dependencies import require_analyst, require_viewer
 from backend.database import get_db
 from backend.models import Incident
 
@@ -18,12 +19,12 @@ class IncidentStatusUpdate(BaseModel):
     status: str
 
 
-@router.get("/")
+@router.get("/", dependencies=[Depends(require_viewer)])
 def get_incidents(db: Session = Depends(get_db)):
     return db.query(Incident).all()
 
 
-@router.get("/{incident_id}")
+@router.get("/{incident_id}", dependencies=[Depends(require_viewer)])
 def get_incident(
     incident_id: int,
     db: Session = Depends(get_db)
@@ -43,7 +44,7 @@ def get_incident(
     return incident
 
 
-@router.patch("/{incident_id}/status")
+@router.patch("/{incident_id}/status", dependencies=[Depends(require_analyst)])
 def update_incident_status(
     incident_id: int,
     update: IncidentStatusUpdate,
