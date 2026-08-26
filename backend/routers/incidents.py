@@ -1,6 +1,7 @@
-from datetime import datetime
+from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
+
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -20,8 +21,21 @@ class IncidentStatusUpdate(BaseModel):
 
 
 @router.get("/", dependencies=[Depends(require_viewer)])
-def get_incidents(db: Session = Depends(get_db)):
-    return db.query(Incident).all()
+def get_incidents(
+    limit: int = Query(default=50, ge=1, le=500, description="Max number of incidents to return"),
+    offset: int = Query(default=0, ge=0, description="Number of incidents to skip"),
+    severity: str | None = Query(default=None, description="Filter by severity"),
+    status: str | None = Query(default=None, description="Filter by status"),
+    db: Session = Depends(get_db),
+):
+    query = db.query(Incident)
+
+    if severity:
+        query = query.filter(Incident.severity == severity.lower())
+    if status:
+        query = query.filter(Incident.status == status.lower())
+
+    return query.order_by(Incident.created_at.desc(), Incident.id.desc()).offset(offset).limit(limit).all()
 
 
 @router.get("/{incident_id}", dependencies=[Depends(require_viewer)])
@@ -77,9 +91,10 @@ def update_incident_status(
     incident.status = update.status
 
     if update.status == "resolved":
-        incident.resolved_at = datetime.utcnow()
+        incident.resolved_at = datetime.now(timezone.utc)
+
 
     db.commit()
     db.refresh(incident)
 
-    return incident
+    return incident
