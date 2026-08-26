@@ -1,21 +1,25 @@
 from datetime import datetime, timedelta, timezone
 import hashlib
 import hmac
+import importlib
 import os
 import secrets
 
 try:
-    import bcrypt  # type: ignore
+    bcrypt = importlib.import_module("bcrypt")
     HAS_BCRYPT = True
-except ImportError:
-    bcrypt = None  # type: ignore
+except (ImportError, ModuleNotFoundError):
+    bcrypt = None
     HAS_BCRYPT = False
 
 try:
-    from jose import JWTError, jwt
-except ImportError:
+    jose = importlib.import_module("jose")
+    jwt = getattr(jose, "jwt")
+    JWTError = getattr(jose, "JWTError")
+except (ImportError, ModuleNotFoundError, AttributeError):
     import jwt  # type: ignore
     from jwt import PyJWTError as JWTError  # type: ignore
+
 
 
 # ---------------------------------------------------------------------------
