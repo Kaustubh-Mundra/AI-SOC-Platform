@@ -1,90 +1,70 @@
-# 🏛️ AI SOC Platform Architecture & Technical Design
+# Architecture & Technical Specifications
 
-This document details the system design, data pipeline, database schema, security model, and AI integration powering the **AI SOC Platform**.
+This document describes the design principles, data flow, entity relationships, and operational resiliency of the AI SOC Platform.
 
 ---
 
-## 1. High-Level System Architecture
+## 1. System Topology
 
-The AI SOC Platform is designed as an asynchronous, decoupled event triage and investigation platform.
+The platform operates as an event-driven telemetry analysis and incident response system:
 
 ```mermaid
 flowchart TD
-    subgraph Data Producers
-        HostLogs[Host & Server Logs]
-        Firewall[Firewall & WAF]
-        AuthService[Identity & Access Manager]
+    subgraph Ingestion
+        Sources["Log Sources (Firewalls, Auth Services, Hosts)"] -->|"POST /api/v1/events/"| API["FastAPI Ingestion Endpoint"]
     end
 
-    subgraph Ingestion Layer
-        API["FastAPI App (POST /api/v1/events/)"]
+    subgraph Asynchronous Processing
+        API -->|"FastAPI BackgroundTasks"| Pipeline["process_event_pipeline()"]
+        Pipeline --> Detect["Rule Engine (detection.py)"]
+        Detect -->|"Threshold Match"| CreateAlert["Create Alert & Incident"]
+        CreateAlert --> AI["AI Service (ai_analysis.py)"]
+        AI -->|"HTTP POST (JSON mode)"| Ollama["Ollama Daemon (qwen3:4b)"]
     end
 
-    subgraph Asynchronous Worker Layer
-        BG["FastAPI BackgroundTasks"]
-        DetectEngine["Detection Rule Engine"]
-        AIWorker["AI Threat Enrichment Worker"]
+    subgraph Storage
+        API -->|"Save Event"| DB[("SQLAlchemy / DB")]
+        CreateAlert -->|"Save Alert / Incident"| DB
+        AI -->|"Save Analysis"| DB
     end
 
-    subgraph LLM Subsystem
-        OllamaServer["Local Ollama Server (qwen3:4b)"]
+    subgraph Client Application
+        React["React 19 SPA"] -->|"JWT Authenticated Requests"| API
     end
-
-    subgraph Persistence Layer
-        DB[("PostgreSQL / SQLite Database")]
-    end
-
-    subgraph Presentation & Case Management
-        ReactSPA["React 19 Frontend Dashboard"]
-    end
-
-    HostLogs --> API
-    Firewall --> API
-    AuthService --> API
-
-    API -->|1. Store Raw Event| DB
-    API -->|2. Dispatch Background Task| BG
-    API -->|3. Immediate HTTP 201| HostLogs
-
-    BG --> DetectEngine
-    DetectEngine -->|Evaluate Severity & Type| AlertGen{Alert Triggered?}
-    AlertGen -->|No| Done[End Pipeline]
-    AlertGen -->|Yes| StoreAlert[Create Alert & Incident]
-    StoreAlert --> DB
-    StoreAlert --> AIWorker
-
-    AIWorker -->|Query Prompt with JSON Format| OllamaServer
-    OllamaServer -->|Return Classification & Advice| AIWorker
-    AIWorker -->|Persist AI Analysis| DB
-
-    ReactSPA -->|REST API + JWT Auth| API
-    API -->|Read Indexed Data| DB
 ```
 
 ---
 
-## 2. Event & Threat Ingestion Pipeline
+## 2. Ingestion & Detection Lifecycle
 
-### Step 1: Ingestion
-1. Telemetry logs are ingested via `POST /api/v1/events/` by authorized services or analysts (`require_analyst` role).
-2. The event is validated using Pydantic (`EventCreate`) and committed to the `events` database table.
-3. Rather than running slow LLM classification synchronously (which could take several seconds and introduce API lag or connection timeouts), FastAPI dispatches `process_event_pipeline(event_id)` into `BackgroundTasks` and immediately returns the created event.
+1. **Event Receipt (`POST /api/v1/events/`)**:
+   - The ingestion endpoint validates the payload against `EventCreate`.
+   - The event is persisted to the database and assigned a sequential ID.
+   - The endpoint registers a background task (`process_event_pipeline`) with FastAPI's `BackgroundTasks` and immediately returns HTTP `201 Created`.
+   - This decouples client response time from detection and AI processing latency.
 
-### Step 2: Detection & Correlation
-1. The background worker initializes an isolated database session (`SessionLocal()`).
-2. The event is passed to `analyze_event()` in `backend/services/detection.py`.
-3. If suspicious criteria are matched (e.g., `event_type == "failed_login"` and `severity` is `high` or `critical`), an `Alert` object is instantiated and saved.
-4. An `Incident` is automatically generated for the alert, tracking investigation state (`open` $\rightarrow$ `investigating` $\rightarrow$ `resolved`).
+2. **Detection & Correlation (`backend/services/detection.py`)**:
+   - The background worker creates an isolated database session (`SessionLocal()`).
+   - The event is evaluated against rule conditions.
+   - If an alert condition is satisfied (e.g., failed authentication attempts with severity `high` or `critical`), an `Alert` entity is committed.
+   - An associated `Incident` record is simultaneously initialized in the `open` state.
 
-### Step 3: LLM Threat Enrichment
-1. `analyze_alert()` in `backend/services/ai_analysis.py` constructs a structured cybersecurity prompt.
-2. The request is sent to the local Ollama instance with `format: "json"` to ensure machine-parsable responses.
-3. The response is validated against `AIAnalysisResponse` and saved to `ai_analyses`.
-4. **Resiliency Guarantee**: If the LLM is unreachable, down, or fails, the worker catches the error, logs a warning, and creates a fallback record (`Unclassified (AI Unavailable)`), ensuring that the core alert and incident records are never dropped or left in an inconsistent state.
+3. **AI Threat Enrichment (`backend/services/ai_analysis.py`)**:
+   - The alert metadata is formatted into an analysis prompt.
+   - The worker sends a request to the Ollama endpoint (`/api/generate`) with `format: "json"`.
+   - The response is validated against the `AIAnalysisResponse` schema (classification, confidence score between 0.0 and 1.0, technical explanation, recommended actions).
+   - An `AIAnalysis` record is linked to the alert and persisted.
+
+4. **Resiliency Strategy**:
+   - If the Ollama service is unreachable, times out, or returns non-conforming output, the exception is caught and logged.
+   - A fallback record with classification `Unclassified (AI Unavailable)` is recorded.
+   - The alert and incident lifecycle remains uninterrupted.
 
 ---
 
-## 3. Database Entity-Relationship (ER) Model
+## 3. Data Model & Database Schema
+
+The database schema is managed via SQLAlchemy 2.0 ORM models defined in `backend/models/`.
 
 ```mermaid
 erDiagram
@@ -94,7 +74,7 @@ erDiagram
         string email UK
         string hashed_password
         string role "admin | analyst | viewer"
-        bool is_active
+        boolean is_active
         datetime created_at
     }
 
@@ -141,29 +121,32 @@ erDiagram
     }
 
     EVENTS ||--o{ ALERTS : "triggers"
-    ALERTS ||--o| AI_ANALYSES : "enriched by"
-    ALERTS ||--o| INCIDENTS : "escalates to"
+    ALERTS ||--o| AI_ANALYSES : "analyzed_by"
+    ALERTS ||--o| INCIDENTS : "escalates_to"
 ```
 
+### Key Indices & Performance Notes
+
+- `events.timestamp`, `events.severity`, `events.event_type`, and `events.source_ip` are indexed to support fast filtering on the Events explorer.
+- `alerts.status`, `alerts.severity`, and `alerts.created_at` are indexed to optimize dashboard aggregation queries.
+- `incidents.status` and `incidents.created_at` are indexed for operational queue management.
+
 ---
 
-## 4. Role-Based Access Control (RBAC)
+## 4. Security & Role-Based Access Control (RBAC)
 
-The platform enforces three distinct authorization tiers using FastAPI dependency injection (`backend/auth/dependencies.py`):
+Authentication is implemented via signed JWT tokens (HMAC-SHA256). User permissions are enforced at the router layer via dependency injection (`backend/auth/dependencies.py`):
 
-| Role | Permissions |
+| Role | Access Level |
 |---|---|
-| **`viewer`** | Read-only access to Dashboard, Events, Alerts, Incidents, and AI Analysis results. |
-| **`analyst`** | All `viewer` permissions + Ingest events (`POST /api/v1/events/`) + Update incident statuses (`PATCH /api/v1/incidents/{id}/status`). |
-| **`admin`** | Full platform access + User administration and security policy management. |
+| `viewer` | Read-only access to events, alerts, incidents, and AI analyses. |
+| `analyst` | Read access + event ingestion (`POST /api/v1/events/`) + incident status management (`PATCH /api/v1/incidents/{id}/status`). |
+| `admin` | Full administrative access across all endpoints. |
 
 ---
 
-## 5. Performance & Scalability Design
+## 5. Deployment Considerations
 
-1. **Database Indexing**:
-   - High-throughput columns (`timestamp`, `severity`, `event_type`, `status`, `source_ip`, `created_at`) have explicit B-tree indexes for fast filtered lookups.
-2. **Pagination & Query Limits**:
-   - All list endpoints enforce `limit` (max 500) and `offset` query parameters to prevent server out-of-memory errors on large log sets.
-3. **Descending Index Ordering**:
-   - Endpoints default to `.order_by(created_at.desc(), id.desc())` so security teams immediately see the most recent telemetry first.
+- **Production Database**: PostgreSQL with connection pooling (`pool_pre_ping=True`).
+- **Development Database**: SQLite (`sqlite:///./soc.db`) with `check_same_thread: False`.
+- **Worker Scalability**: The background execution pattern can be scaled from FastAPI's built-in `BackgroundTasks` to distributed workers (e.g., Celery or Redis Queue) without modifying router contracts.

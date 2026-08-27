@@ -1,41 +1,45 @@
-# 🔍 Detection Rules & Threat Correlation Guide
+# Detection Rules Specification
 
-This document describes how detection rules operate in the **AI SOC Platform** and how to author new detection criteria.
-
----
-
-## 🎯 Current Built-in Rules
-
-### 1. Brute-Force Authentication Detection
-* **Trigger Condition:**
-  * `event_type == "failed_login"`
-  * `severity in ("high", "critical")`
-* **Triggered Alert:** `Possible Brute-Force Attack`
-* **Escalation:** Automatic generation of an open **Incident** and dispatch to local **Ollama** for classification and remediation recommendations.
+This document describes the structure of detection rules and how to implement new rules within the platform.
 
 ---
 
-## 🛠️ Adding New Detection Rules
+## Current Rules
 
-To add a new rule, extend `analyze_event()` in [`backend/services/detection.py`](file:///g:/Projects/AI-SOC-Platform/backend/services/detection.py):
+### Authentication Brute-Force
+
+- **Target Event Type**: `failed_login`
+- **Severity Condition**: `high` or `critical`
+- **Rule Action**: Instantiates a `Possible Brute-Force Attack` alert, opens a corresponding `Incident`, and queues an AI analysis task.
+
+---
+
+## Authoring New Rules
+
+Detection rules are evaluated in `analyze_event()` inside `backend/services/detection.py`.
+
+### Example: Reconnaissance / Port Scan Rule
 
 ```python
-# Example: Port Scan / Reconnaissance Detection
 if event.event_type == "port_scan" and event.severity.lower() in {"high", "critical"}:
     alert = Alert(
         event_id=event.id,
         title="Host Reconnaissance / Port Scan",
-        description=f"Port scan activity observed from source IP {event.source_ip}.",
+        description=f"Port scan pattern observed from {event.source_ip or 'unknown IP'}.",
         severity=event.severity,
         status="open",
     )
+```
 
-# Example: SQL Injection Attempt Detection
-if "union select" in event.message.lower() or "1=1" in event.message.lower():
+### Example: Web Exploitation Pattern
+
+```python
+sqli_keywords = {"union select", "1=1", "information_schema", "sleep("}
+if any(kw in event.message.lower() for kw in sqli_keywords):
     alert = Alert(
         event_id=event.id,
         title="SQL Injection Exploit Pattern Detected",
-        description=f"SQLi payload string identified in web request log from {event.source_ip}.",
+        description=f"SQL injection syntax matched in request payload from {event.source_ip}.",
         severity="critical",
         status="open",
     )
@@ -43,21 +47,17 @@ if "union select" in event.message.lower() or "1=1" in event.message.lower():
 
 ---
 
-## 🧠 AI Prompt Structure for Analysis
+## AI Analysis Schema
 
-When an alert is generated, `backend/services/ai_analysis.py` queries the local Ollama LLM (`qwen3:4b`) using this system prompt:
+When an alert triggers, `backend/services/ai_analysis.py` prompts the local Ollama LLM with strict JSON output constraints:
 
-```text
-You are a cybersecurity analyst working in a Security Operations Center.
-
-Analyze this security alert:
-Alert title: {alert.title}
-Description: {alert.description}
-Severity: {alert.severity}
-
-Return ONLY valid JSON with:
-- "classification": threat category
-- "confidence": number between 0.0 and 1.0
-- "explanation": concise explanation
-- "recommended_action": recommended SOC analyst action
+```json
+{
+  "classification": "Threat category classification (e.g. Credential Access)",
+  "confidence": 0.95,
+  "explanation": "Concise technical explanation of observed activity",
+  "recommended_action": "Actionable steps for the SOC analyst to mitigate the threat"
+}
 ```
+
+The response is validated against the Pydantic `AIAnalysisResponse` model before persisting to the database.

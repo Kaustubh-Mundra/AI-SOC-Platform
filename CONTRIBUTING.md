@@ -1,26 +1,23 @@
-# 🤝 Contributing to AI SOC Platform
+# Contributing Guidelines
 
-Thank you for your interest in contributing to the **AI SOC Platform**! We welcome bug fixes, architecture improvements, new detection rules, and UI enhancements.
+Guidelines for contributing code, detection rules, and bug fixes to the AI SOC Platform.
 
 ---
 
-## 🛠️ Development Workflow
+## Local Development Workflow
 
-1. **Fork & Branch**:
-   - Create a feature branch from `main`:
-     ```bash
-     git checkout -b feature/your-feature-name
-     # or for bugfixes:
-     git checkout -b fix/your-bugfix-name
-     ```
-
-2. **Backend Setup**:
+1. Create a dedicated feature branch from `main`:
    ```bash
-   pip install -r requirements.txt
-   uvicorn backend.main:app --reload
+   git checkout -b feature/your-feature-name
    ```
 
-3. **Frontend Setup**:
+2. Configure the Python backend:
+   ```bash
+   pip install -r requirements.txt
+   uvicorn backend.main:app --reload --port 8000
+   ```
+
+3. Configure the React frontend:
    ```bash
    cd frontend
    npm install
@@ -29,14 +26,16 @@ Thank you for your interest in contributing to the **AI SOC Platform**! We welco
 
 ---
 
-## 🧪 Testing Guidelines
+## Validation & Testing
 
-Before committing your changes, always ensure that:
-1. All automated backend unit tests pass:
+All pull requests must pass the automated test suites prior to review:
+
+1. **Backend Tests**:
    ```bash
    python -m unittest backend/tests/test_pipeline.py
    ```
-2. The frontend compiles with zero TypeScript/lint errors:
+
+2. **Frontend Type Checking & Build**:
    ```bash
    cd frontend
    npm run build
@@ -44,20 +43,20 @@ Before committing your changes, always ensure that:
 
 ---
 
-## 📝 Commit Convention
+## Commit Guidelines
 
-We follow conventional commit formatting:
-* `feat(scope): add new capability` (e.g. `feat(detection): add SQLi rule`)
-* `fix(scope): fix bug or edge-case` (e.g. `fix(auth): handle expired token`)
-* `docs(scope): documentation updates` (e.g. `docs(api): add curl examples`)
-* `refactor(scope): internal code refactor`
+Follow standard conventional commit messages:
+
+- `feat(scope): concise description of feature`
+- `fix(scope): concise description of bugfix`
+- `refactor(scope): internal logic optimization`
+- `docs(scope): documentation updates`
+- `test(scope): addition or update of automated tests`
 
 ---
 
-## 🚀 Submitting a Pull Request
+## Pull Request Submission
 
-1. Push your branch to GitHub:
-   ```bash
-   git push -u origin feature/your-feature-name
-   ```
-2. Open a Pull Request on GitHub. The repository includes a [PR template](.github/pull_request_template.md) which will guide you through outlining changes, verification steps, and security considerations.
+1. Push your branch to the remote repository.
+2. Open a Pull Request on GitHub against `main`.
+3. Complete the checklist in `.github/pull_request_template.md`.

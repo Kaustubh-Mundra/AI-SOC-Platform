@@ -1,235 +1,206 @@
-# 🛡️ AI SOC Platform (Security Operations Center)
+# AI SOC Platform
 
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.141+-009688.svg?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
-[![React](https://img.shields.io/badge/React-19.2+-61DAFB.svg?logo=react&logoColor=black)](https://react.dev)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.0+-3178C6.svg?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![Ollama](https://img.shields.io/badge/Ollama-qwen3:4b-FF6F00.svg?logo=ollama&logoColor=white)](https://ollama.ai)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-
-An intelligent, full-stack **Security Operations Center (SOC)** platform engineered for high-throughput event ingestion, automated threat detection, incident lifecycle triage, and local **LLM-driven AI threat classification & recommendation**.
+A Security Operations Center (SOC) platform for real-time security event ingestion, automated threat detection, incident management, and local LLM-assisted triage.
 
 ---
 
-## 📑 Table of Contents
-- [Key Features](#-key-features)
-- [System Architecture](#-system-architecture)
-- [Tech Stack](#-tech-stack)
-- [Getting Started](#-getting-started)
-  - [Prerequisites](#prerequisites)
-  - [Backend Setup](#1-backend-setup)
-  - [Ollama Setup](#2-ollama-ai-setup)
-  - [Frontend Setup](#3-frontend-setup)
-- [REST API Endpoints](#-rest-api-endpoints)
-- [Directory Structure](#-directory-structure)
-- [Testing & Quality Assurance](#-testing--quality-assurance)
-- [Documentation](#-documentation)
-- [License](#-license)
+## Overview
 
----
+AI SOC Platform provides a centralized interface for monitoring and responding to security telemetry. Incoming logs are ingested via a REST API, evaluated against detection rules, and escalated into actionable alerts and incidents. When an alert is triggered, an asynchronous background task queries a local Ollama instance (`qwen3:4b`) to provide threat classification, confidence scoring, and recommended remediation steps.
 
-## 🚀 Key Features
+## Architecture
 
-* ⚡ **Non-Blocking Asynchronous Pipeline**: Event ingestion returns an instant `201 Created` while background workers run threat detection and AI analysis asynchronously without client latency.
-* 🤖 **Local AI Threat Enrichment**: Integrates with local **Ollama** (`qwen3:4b`) to generate structured JSON threat classifications, confidence scoring, technical explanations, and actionable SOC analyst recommendations.
-* 🛡️ **Fault-Tolerant AI Engine**: Resilient fallback handling ensures alert creation and incident lifecycles remain 100% operational even if the AI subsystem or Ollama is offline.
-* 🚨 **Automated Incident Response**: Triggers alerts for suspicious patterns (e.g. brute-force authentication floods) and automatically creates actionable incident records.
-* 🔍 **Paginated & Indexed Data Queries**: High-speed filtering by severity, status, event type, source IP, and full-text search with descending timestamp sorting.
-* 🔐 **Role-Based Access Control (RBAC)**: Secure authentication supporting `admin`, `analyst`, and `viewer` roles with JWT bearer tokens and password hashing.
-* 📊 **Modern Cyber Defense Dashboard**: Dark-mode React 19 single-page application with real-time SOC metrics, alert investigation views, and incident status management.
-
----
-
-## 🏗️ System Architecture
-
-```mermaid
-flowchart TB
-    subgraph Ingestion Layer
-        Logs[Security Logs / Firewalls / Auth] -->|POST /api/v1/events/| API[FastAPI Ingestion Router]
-    end
-
-    subgraph Background Processing
-        API -.->|Async Background Task| Worker[Detection & AI Worker]
-        Worker --> Rules{Detection Engine}
-        Rules -->|Brute-Force / Threat Detected| AlertGen[Create Alert & Incident]
-        AlertGen --> OllamaReq{Query Ollama LLM}
-        OllamaReq -->|Success| AIClass[Structured AI Analysis JSON]
-        OllamaReq -->|Offline / Timeout| Fallback[Graceful Fallback Record]
-    end
-
-    subgraph Persistence Layer
-        API -->|Insert Event| DB[(PostgreSQL / SQLite Database)]
-        AlertGen -->|Store Alert & Incident| DB
-        AIClass -->|Store AI Analysis| DB
-        Fallback -->|Store Status| DB
-    end
-
-    subgraph Analyst Presentation Layer
-        DB -->|REST API + JWT Auth| Frontend[React 19 + TypeScript SPA]
-        Frontend --> Dash[Security Dashboard]
-        Frontend --> Inv[Alert Investigation View]
-        Frontend --> Inc[Incident Response & Status Update]
-    end
+```
+                       +------------------------+
+                       |  Security Log Sources  |
+                       +-----------+------------+
+                                   | POST /api/v1/events/
+                                   v
+                       +------------------------+
+                       |   FastAPI Application  |
+                       +-----+------------+-----+
+                             |            |
+           (Persist Event)   |            | (Dispatch Background Task)
+                             v            v
+                   +-----------+   +-------------------+
+                   | Database  |   | Detection Engine  |
+                   | (Postgres |   +---------+---------+
+                   | / SQLite) |             |
+                   +-----+-----+             | (Rule Match: Brute Force)
+                         ^                   v
+                         |         +-------------------+
+                         +---------+ Alert & Incident  |
+                         |         +---------+---------+
+                         |                   |
+                         |                   v
+                         |         +-------------------+
+                         |         |   AI Analysis     |
+                         |         | (Ollama: qwen3:4b)|
+                         |         +---------+---------+
+                         |                   |
+                         +-------------------+
 ```
 
----
+### Core Components
 
-## 💻 Tech Stack
-
-### Backend
-* **Language & Framework**: Python 3.11+, FastAPI, Uvicorn
-* **Database & ORM**: SQLAlchemy 2.0, PostgreSQL (`psycopg3`) / SQLite
-* **Authentication**: JWT (`PyJWT` / `python-jose`), `bcrypt` & standard PBKDF2-HMAC-SHA256
-* **AI / LLM Integration**: Ollama REST API (`qwen3:4b` in JSON mode)
-
-### Frontend
-* **UI Framework**: React 19, TypeScript, Vite
-* **Routing & HTTP**: React Router v7, Axios with Bearer Interceptors
-* **Design**: Modern Cybersecurity Theme (Dark Mode, Glassmorphism, Status Badges)
+1. **API & Ingestion Service (`backend/`)**: FastAPI application exposing authenticated REST endpoints for log ingestion, alert tracking, and case management.
+2. **Detection Engine (`backend/services/detection.py`)**: Evaluates incoming events against predefined detection criteria (e.g., failed authentication thresholds).
+3. **AI Analysis Worker (`backend/services/ai_analysis.py`)**: Asynchronously queries a local Ollama model to generate structured JSON threat assessments without blocking the ingestion pipeline.
+4. **Analyst Dashboard (`frontend/`)**: React and TypeScript single-page application for monitoring metrics, reviewing events, and updating incident lifecycle statuses.
 
 ---
 
-## 🏁 Getting Started
+## Tech Stack
 
-### Prerequisites
-* **Python 3.11+** installed
-* **Node.js 18+** & **npm** installed
-* **Ollama** installed ([https://ollama.ai](https://ollama.ai))
-* **PostgreSQL** (or use local SQLite for development)
+| Layer | Technology |
+|---|---|
+| Backend Framework | FastAPI (Python 3.11+) |
+| Database / ORM | PostgreSQL (production) / SQLite (development), SQLAlchemy 2.0 |
+| Authentication | JWT Bearer Tokens (HMAC-SHA256), PBKDF2 / bcrypt password hashing |
+| AI / LLM | Ollama (`qwen3:4b` default model) |
+| Frontend | React 19, TypeScript, Vite, React Router v7, Axios |
+
+---
+
+## Prerequisites
+
+- Python 3.11 or higher
+- Node.js 18 or higher with npm
+- Ollama runtime ([ollama.com](https://ollama.com))
+- PostgreSQL (optional; SQLite can be used for local development)
 
 ---
 
-### 1. Backend Setup
+## Installation & Setup
 
-1. **Clone the repository:**
-   ```bash
-   git clone https://github.com/TUSHAR91316/AI-SOC-Platform.git
-   cd AI-SOC-Platform
-   ```
+### 1. Backend Configuration
 
-2. **Configure environment variables:**
-   Copy `.env.example` to `.env`:
-   ```bash
-   cp .env.example .env
-   ```
-   *Edit `.env` as needed:*
-   ```env
-   # Database (PostgreSQL or SQLite)
-   DATABASE_URL=postgresql://user:password@localhost:5432/ai_soc_platform
-   # For local SQLite dev: DATABASE_URL=sqlite:///./soc.db
+Clone the repository and install the Python dependencies:
 
-   # JWT Secret Key
-   JWT_SECRET_KEY=your-super-secret-key-change-in-production
+```bash
+git clone https://github.com/TUSHAR91316/AI-SOC-Platform.git
+cd AI-SOC-Platform
+pip install -r requirements.txt
+```
 
-   # Ollama AI Configuration
-   OLLAMA_URL=http://localhost:11434/api/generate
-   OLLAMA_MODEL=qwen3:4b
-   ```
+Create a `.env` file in the project root:
 
-3. **Install Python dependencies:**
-   ```bash
-   pip install -r requirements.txt
-   ```
+```env
+# Database connection string
+DATABASE_URL=postgresql://user:password@localhost:5432/ai_soc_platform
+# For local SQLite development:
+# DATABASE_URL=sqlite:///./soc.db
 
-4. **Initialize database tables & start backend:**
-   ```bash
-   uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000
-   ```
-   *The Swagger API documentation will be available at [http://localhost:8000/docs](http://localhost:8000/docs).*
+# JWT Secret Key
+JWT_SECRET_KEY=change-this-to-a-secure-random-secret
 
----
+# Ollama Endpoint Configuration
+OLLAMA_URL=http://localhost:11434/api/generate
+OLLAMA_MODEL=qwen3:4b
+```
+
+Start the backend server:
+
+```bash
+uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000
+```
+
+Interactive OpenAPI documentation is available at `http://localhost:8000/docs`.
 
 ### 2. Ollama AI Setup
 
-1. **Start Ollama service:**
-   ```bash
-   ollama serve
-   ```
-2. **Pull the recommended model:**
-   ```bash
-   ollama pull qwen3:4b
-   ```
+Start the Ollama daemon and pull the target model:
 
----
+```bash
+ollama serve
+ollama pull qwen3:4b
+```
+
+*Note: If Ollama is unavailable, the backend automatically generates fallback analysis records without interrupting event ingestion or incident generation.*
 
 ### 3. Frontend Setup
 
-1. **Navigate to the frontend directory:**
-   ```bash
-   cd frontend
-   ```
-2. **Install dependencies:**
-   ```bash
-   npm install
-   ```
-3. **Start Vite development server:**
-   ```bash
-   npm run dev
-   ```
-   *The frontend dashboard will run at [http://localhost:5173](http://localhost:5173).*
+In a separate terminal, navigate to the `frontend/` directory and start the Vite development server:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Access the dashboard at `http://localhost:5173`.
 
 ---
 
-## 📡 REST API Endpoints
+## API Summary
 
-| Method | Endpoint | Description | Role Required |
-|---|---|---|---|
-| `POST` | `/auth/register` | Register a new user | Public |
-| `POST` | `/auth/login` | Login and obtain JWT access token | Public |
-| `POST` | `/api/v1/events/` | Ingest new security log (async analysis) | `analyst`, `admin` |
-| `GET` | `/api/v1/events/` | List events (with pagination & search) | `viewer`, `analyst`, `admin` |
-| `GET` | `/api/v1/events/{id}` | Get event details | `viewer`, `analyst`, `admin` |
-| `GET` | `/api/v1/alerts/` | List security alerts (paginated & filtered) | `viewer`, `analyst`, `admin` |
-| `GET` | `/api/v1/alerts/{id}` | Get alert details | `viewer`, `analyst`, `admin` |
-| `GET` | `/api/v1/incidents/` | List security incidents | `viewer`, `analyst`, `admin` |
-| `GET` | `/api/v1/incidents/{id}` | Get incident details | `viewer`, `analyst`, `admin` |
-| `PATCH`| `/api/v1/incidents/{id}/status`| Update status (`open`, `investigating`, `resolved`)| `analyst`, `admin` |
-| `GET` | `/api/v1/ai-analysis/` | List AI threat analyses | `viewer`, `analyst`, `admin` |
-| `GET` | `/health` | API health check | Public |
+All endpoints (except authentication and health checks) require a valid JWT token passed in the `Authorization: Bearer <token>` header.
 
-*For complete endpoint parameters and response schemas, see [API_DOCUMENTATION.md](API_DOCUMENTATION.md).*
+### Authentication
+
+- `POST /auth/register` - Create a new user account.
+- `POST /auth/login` - Authenticate with username/password and obtain a JWT access token.
+
+### Security Operations
+
+- `POST /api/v1/events/` - Ingest a new security event (triggers asynchronous detection pipeline).
+- `GET /api/v1/events/` - Retrieve security events with pagination (`limit`, `offset`) and filters (`severity`, `event_type`, `source_ip`, `search`).
+- `GET /api/v1/events/{id}` - Retrieve a single event by ID.
+- `GET /api/v1/alerts/` - List generated security alerts.
+- `GET /api/v1/alerts/{id}` - Retrieve alert details and linked event data.
+- `GET /api/v1/incidents/` - List open and historical incidents.
+- `GET /api/v1/incidents/{id}` - Retrieve incident details.
+- `PATCH /api/v1/incidents/{id}/status` - Update incident status (`open`, `investigating`, `resolved`).
+- `GET /api/v1/ai-analysis/` - List AI threat analysis results.
+- `GET /health` - Service health check.
+
+For full parameter specifications and payload schemas, see [API_DOCUMENTATION.md](API_DOCUMENTATION.md).
 
 ---
 
-## 📂 Directory Structure
+## Project Structure
 
-```text
+```
 AI-SOC-Platform/
-├── .github/
-│   └── pull_request_template.md  # Standardized GitHub PR template
 ├── backend/
-│   ├── auth/                     # Authentication, JWT, and RBAC dependencies
-│   ├── models/                   # SQLAlchemy 2.0 ORM database models
-│   ├── routers/                  # FastAPI route controllers (events, alerts, incidents, AI)
-│   ├── schemas/                  # Pydantic validation schemas
-│   ├── services/                 # Detection engine & Ollama AI analysis service
-│   ├── tests/                    # Automated unit & integration test suite
-│   ├── database.py               # Database engine & session initialization
-│   └── main.py                   # FastAPI application root & middleware
+│   ├── auth/              # Authentication routes, security utilities, RBAC dependencies
+│   ├── models/            # SQLAlchemy database models
+│   ├── routers/           # API route handlers (events, alerts, incidents, AI)
+│   ├── schemas/           # Pydantic request/response models
+│   ├── services/          # Detection engine and Ollama AI integration
+│   ├── tests/             # Backend test suite
+│   ├── database.py        # Database session and engine configuration
+│   └── main.py            # FastAPI entry point and middleware configuration
 ├── frontend/
 │   ├── src/
-│   │   ├── components/           # UI Components (Layout, ProtectedRoute)
-│   │   ├── context/              # Authentication & User state context
-│   │   ├── pages/                # Dashboard, Events, Alerts, Incidents, AI pages
-│   │   ├── services/             # Axios API service integrations
-│   │   └── types/                # TypeScript interface definitions
+│   │   ├── components/    # Reusable React components (Layout, ProtectedRoute)
+│   │   ├── context/       # AuthContext for state management
+│   │   ├── pages/         # Dashboard, Events, Alerts, Incidents, AI Analysis
+│   │   ├── services/      # Axios API clients
+│   │   └── types/         # TypeScript interface declarations
 │   ├── package.json
 │   └── vite.config.ts
-├── ARCHITECTURE.md               # Deep-dive system & data flow architecture
-├── API_DOCUMENTATION.md          # Exhaustive API reference & payload examples
-├── CONTRIBUTING.md               # Contributing guidelines & workflow
-└── requirements.txt              # Backend dependencies
+├── .github/
+│   └── pull_request_template.md
+├── ARCHITECTURE.md        # Technical design and data flow documentation
+├── API_DOCUMENTATION.md   # Endpoint contracts and payload reference
+├── CONTRIBUTING.md        # Contribution workflow and coding standards
+├── requirements.txt
+└── README.md
 ```
 
 ---
 
-## 🧪 Testing & Quality Assurance
+## Testing
 
-Run the automated backend test suite with:
+Run the backend unit and integration test suite:
+
 ```bash
 python -m unittest backend/tests/test_pipeline.py
 ```
 
-Build and validate frontend TypeScript & bundle:
+Validate frontend TypeScript types and build assets:
+
 ```bash
 cd frontend
 npm run build
@@ -237,13 +208,6 @@ npm run build
 
 ---
 
-## 📖 Documentation
-* [Architecture Guide](ARCHITECTURE.md)
-* [REST API Reference](API_DOCUMENTATION.md)
-* [Detection Rules & Engine](docs/DETECTION_RULES.md)
-* [Contributing Guidelines](CONTRIBUTING.md)
+## License
 
----
-
-## 📄 License
-This project is licensed under the MIT License - see the LICENSE file for details.
+This project is licensed under the MIT License. See [LICENSE](LICENSE) for details.

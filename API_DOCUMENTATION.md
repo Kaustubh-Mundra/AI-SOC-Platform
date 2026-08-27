@@ -1,48 +1,60 @@
-# 📡 AI SOC Platform REST API Reference
+# API Reference Manual
 
 Base URL: `http://localhost:8000`
 
 ---
 
-## 🔐 Authentication
+## Authentication
 
-All secured endpoints require a JWT Bearer token in the `Authorization` header:
+All protected endpoints require a valid JSON Web Token passed in the `Authorization` header:
+
 ```http
 Authorization: Bearer <access_token>
 ```
 
-### 1. Register User
-`POST /auth/register`
-* **Access**: Public
-* **Request Body**:
+### User Registration
+
+```http
+POST /auth/register
+```
+
+**Request Headers:** `Content-Type: application/json`
+
+**Request Body:**
 ```json
 {
   "username": "analyst_sarah",
-  "email": "sarah@company.com",
-  "password": "SecurePassword123!"
+  "email": "sarah@example.com",
+  "password": "Password123!"
 }
 ```
-* **Response `201 Created`**:
+
+**Response (201 Created):**
 ```json
 {
   "id": 1,
   "username": "analyst_sarah",
-  "email": "sarah@company.com",
+  "email": "sarah@example.com",
   "role": "viewer",
   "is_active": true,
   "created_at": "2026-08-27T10:00:00Z"
 }
 ```
 
-### 2. Login
-`POST /auth/login`
-* **Access**: Public
-* **Content-Type**: `application/x-www-form-urlencoded`
-* **Request Body**:
-```text
-username=analyst_sarah&password=SecurePassword123!
+### User Login
+
+```http
+POST /auth/login
 ```
-* **Response `200 OK`**:
+
+**Request Headers:** `Content-Type: application/x-www-form-urlencoded`
+
+**Request Body:**
+```text
+username=analyst_sarah&password=Password123!
+```
+
+**Response (200 OK):**
 ```json
 {
   "access_token": "eyJhbGciOiJIUzI1NiIsIn...",
@@ -52,55 +64,70 @@ username=analyst_sarah&password=SecurePassword123!
 
 ---
 
-## 🔔 Events API
+## Events API
 
-### 1. Ingest Security Event
-`POST /api/v1/events/`
-* **Access**: `analyst`, `admin`
-* **Request Body**:
+### Ingest Event
+
+```http
+POST /api/v1/events/
+```
+
+**Authorization:** `analyst`, `admin`
+
+**Request Body:**
 ```json
 {
   "source": "auth_service",
   "event_type": "failed_login",
   "severity": "high",
-  "message": "Repeated authentication failures for user root from suspicious IP",
+  "message": "Multiple authentication failures detected for user root",
   "source_ip": "198.51.100.25",
   "destination_ip": "10.0.0.1"
 }
 ```
-* **Response `201 Created`**:
+
+**Response (201 Created):**
 ```json
 {
-  "id": 142,
+  "id": 101,
   "source": "auth_service",
   "event_type": "failed_login",
   "severity": "high",
-  "message": "Repeated authentication failures for user root from suspicious IP",
+  "message": "Multiple authentication failures detected for user root",
   "source_ip": "198.51.100.25",
   "destination_ip": "10.0.0.1",
   "timestamp": "2026-08-27T10:05:12.123456Z"
 }
 ```
 
-### 2. List Security Events
-`GET /api/v1/events/`
-* **Access**: `viewer`, `analyst`, `admin`
-* **Query Parameters**:
-  * `limit` *(integer, default: 50, max: 500)*: Max records to return.
-  * `offset` *(integer, default: 0)*: Number of records to skip.
-  * `severity` *(string, optional)*: Filter by severity (`low`, `medium`, `high`, `critical`).
-  * `event_type` *(string, optional)*: Filter by event type (`failed_login`, `port_scan`, etc.).
-  * `source_ip` *(string, optional)*: Filter by source IP.
-  * `search` *(string, optional)*: Case-insensitive search across message, source, and event type.
-* **Response `200 OK`**:
+### List Events
+
+```http
+GET /api/v1/events/
+```
+
+**Authorization:** `viewer`, `analyst`, `admin`
+
+**Query Parameters:**
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `limit` | integer | `50` | Maximum number of records to return (1-500). |
+| `offset` | integer | `0` | Number of records to skip. |
+| `severity` | string | `null` | Filter by severity (`low`, `medium`, `high`, `critical`). |
+| `event_type` | string | `null` | Filter by event type (`failed_login`, `port_scan`, etc.). |
+| `source_ip` | string | `null` | Filter by originating IP address. |
+| `search` | string | `null` | Case-insensitive substring search across message, source, or event type. |
+
+**Response (200 OK):**
 ```json
 [
   {
-    "id": 142,
+    "id": 101,
     "source": "auth_service",
     "event_type": "failed_login",
     "severity": "high",
-    "message": "Repeated authentication failures for user root from suspicious IP",
+    "message": "Multiple authentication failures detected for user root",
     "source_ip": "198.51.100.25",
     "destination_ip": "10.0.0.1",
     "timestamp": "2026-08-27T10:05:12.123456Z"
@@ -108,29 +135,43 @@ username=analyst_sarah&password=SecurePassword123!
 ]
 ```
 
-### 3. Get Single Event
-`GET /api/v1/events/{event_id}`
-* **Access**: `viewer`, `analyst`, `admin`
-* **Response `200 OK`** or `404 Not Found`.
+### Get Event by ID
+
+```http
+GET /api/v1/events/{event_id}
+```
+
+**Authorization:** `viewer`, `analyst`, `admin`
+
+**Response (200 OK):** Returns single event object.
 
 ---
 
-## ⚠️ Alerts API
+## Alerts API
 
-### 1. List Alerts
-`GET /api/v1/alerts/`
-* **Access**: `viewer`, `analyst`, `admin`
-* **Query Parameters**:
-  * `limit` *(integer, default: 50, max: 500)*
-  * `offset` *(integer, default: 0)*
-  * `severity` *(string, optional)*: `low`, `medium`, `high`, `critical`
-  * `status` *(string, optional)*: `open`, `investigating`, `resolved`
-* **Response `200 OK`**:
+### List Alerts
+
+```http
+GET /api/v1/alerts/
+```
+
+**Authorization:** `viewer`, `analyst`, `admin`
+
+**Query Parameters:**
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `limit` | integer | `50` | Maximum number of records to return (1-500). |
+| `offset` | integer | `0` | Number of records to skip. |
+| `severity` | string | `null` | Filter by severity level. |
+| `status` | string | `null` | Filter by status (`open`, `investigating`, `resolved`). |
+
+**Response (200 OK):**
 ```json
 [
   {
-    "id": 12,
-    "event_id": 142,
+    "id": 15,
+    "event_id": 101,
     "title": "Possible Brute-Force Attack",
     "description": "Multiple or suspicious authentication failures detected from 198.51.100.25.",
     "severity": "high",
@@ -140,38 +181,56 @@ username=analyst_sarah&password=SecurePassword123!
 ]
 ```
 
-### 2. Get Single Alert
-`GET /api/v1/alerts/{alert_id}`
-* **Access**: `viewer`, `analyst`, `admin`
+### Get Alert by ID
+
+```http
+GET /api/v1/alerts/{alert_id}
+```
+
+**Authorization:** `viewer`, `analyst`, `admin`
 
 ---
 
-## 🚨 Incidents API
+## Incidents API
 
-### 1. List Incidents
-`GET /api/v1/incidents/`
-* **Access**: `viewer`, `analyst`, `admin`
-* **Query Parameters**:
-  * `limit` *(integer, default: 50, max: 500)*
-  * `offset` *(integer, default: 0)*
-  * `severity` *(string, optional)*
-  * `status` *(string, optional)*: `open`, `investigating`, `resolved`
+### List Incidents
 
-### 2. Update Incident Status
-`PATCH /api/v1/incidents/{incident_id}/status`
-* **Access**: `analyst`, `admin`
-* **Request Body**:
+```http
+GET /api/v1/incidents/
+```
+
+**Authorization:** `viewer`, `analyst`, `admin`
+
+**Query Parameters:**
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `limit` | integer | `50` | Maximum number of records to return (1-500). |
+| `offset` | integer | `0` | Number of records to skip. |
+| `severity` | string | `null` | Filter by incident severity. |
+| `status` | string | `null` | Filter by incident status. |
+
+### Update Incident Status
+
+```http
+PATCH /api/v1/incidents/{incident_id}/status
+```
+
+**Authorization:** `analyst`, `admin`
+
+**Request Body:**
 ```json
 {
   "status": "investigating"
 }
 ```
-*Allowed statuses: `open`, `investigating`, `resolved` (resolving stamps `resolved_at`).*
-* **Response `200 OK`**:
+*Valid statuses: `open`, `investigating`, `resolved`.*
+
+**Response (200 OK):**
 ```json
 {
-  "id": 8,
-  "alert_id": 12,
+  "id": 10,
+  "alert_id": 15,
   "title": "Possible Brute-Force Attack",
   "description": "Multiple or suspicious authentication failures detected from 198.51.100.25.",
   "severity": "high",
@@ -183,26 +242,52 @@ username=analyst_sarah&password=SecurePassword123!
 
 ---
 
-## 🤖 AI Analysis API
+## AI Analysis API
 
-### 1. List AI Threat Analyses
-`GET /api/v1/ai-analysis/`
-* **Access**: `viewer`, `analyst`, `admin`
-* **Query Parameters**:
-  * `limit` *(integer, default: 50, max: 500)*
-  * `offset` *(integer, default: 0)*
-  * `alert_id` *(integer, optional)*: Filter by associated Alert ID.
-* **Response `200 OK`**:
+### List AI Analyses
+
+```http
+GET /api/v1/ai-analysis/
+```
+
+**Authorization:** `viewer`, `analyst`, `admin`
+
+**Query Parameters:**
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `limit` | integer | `50` | Maximum number of records to return (1-500). |
+| `offset` | integer | `0` | Number of records to skip. |
+| `alert_id` | integer | `null` | Filter analyses by parent Alert ID. |
+
+**Response (200 OK):**
 ```json
 [
   {
-    "id": 12,
-    "alert_id": 12,
+    "id": 15,
+    "alert_id": 15,
     "classification": "Credential Access (Brute Force)",
-    "confidence": 0.94,
-    "explanation": "High-frequency authentication failures targeting administrative credentials from an external IP indicates automated password spraying.",
-    "recommended_action": "Block source IP 198.51.100.25 on edge firewall, verify compromised account status, and enforce MFA.",
-    "created_at": "2026-08-27T10:05:16.789012Z"
+    "confidence": 0.92,
+    "explanation": "Rapid consecutive authentication failures against administrative accounts from an external IP indicates dictionary password guessing.",
+    "recommended_action": "Apply firewall drop rule to source IP 198.51.100.25, inspect target account status, and enforce multi-factor authentication.",
+    "created_at": "2026-08-27T10:05:17.123456Z"
   }
 ]
+```
+
+---
+
+## Health Check
+
+```http
+GET /health
+```
+
+**Authorization:** None
+
+**Response (200 OK):**
+```json
+{
+  "status": "healthy"
+}
 ```
