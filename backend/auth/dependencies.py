@@ -1,11 +1,11 @@
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
-from jose import JWTError
 from sqlalchemy.orm import Session
 
-from backend.auth.security import decode_access_token
+from backend.auth.security import decode_access_token, JWTError
 from backend.database import get_db
 from backend.models.user import User
+
 
 
 oauth2_scheme = OAuth2PasswordBearer(

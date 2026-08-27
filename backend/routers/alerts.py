@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from backend.auth.dependencies import require_viewer
@@ -13,8 +13,21 @@ router = APIRouter(
 
 
 @router.get("/", dependencies=[Depends(require_viewer)])
-def get_alerts(db: Session = Depends(get_db)):
-    return db.query(Alert).all()
+def get_alerts(
+    limit: int = Query(default=50, ge=1, le=500, description="Max number of alerts to return"),
+    offset: int = Query(default=0, ge=0, description="Number of alerts to skip"),
+    severity: str | None = Query(default=None, description="Filter by severity"),
+    status: str | None = Query(default=None, description="Filter by status"),
+    db: Session = Depends(get_db),
+):
+    query = db.query(Alert)
+
+    if severity:
+        query = query.filter(Alert.severity == severity.lower())
+    if status:
+        query = query.filter(Alert.status == status.lower())
+
+    return query.order_by(Alert.created_at.desc(), Alert.id.desc()).offset(offset).limit(limit).all()
 
 
 @router.get("/{alert_id}", dependencies=[Depends(require_viewer)])
@@ -34,4 +47,4 @@ def get_alert(
             detail="Alert not found"
         )
 
-    return alert
+    return alert
